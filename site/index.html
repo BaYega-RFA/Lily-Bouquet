@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lily Bouquet — ASCII ao vivo</title>
+<style>
+  :root{color-scheme:dark}
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#050505}
+  canvas{display:block;width:100vw;height:100vh}
+  #hud{position:fixed;left:14px;top:12px;z-index:2;font:11px/1.5 ui-monospace,Consolas,monospace;color:#bdbdbd;opacity:.75;pointer-events:none}
+  #hud b{color:#f0a0c0}
+  #tip{position:fixed;bottom:14px;left:0;right:0;text-align:center;font:11px ui-monospace,monospace;color:#777;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="hud"><b>lily_bouquet.py</b><br>ascii bouquet · ao vivo no navegador</div>
+<canvas id="c"></canvas>
+<div id="tip">arraste para girar · espaço = pausa · R = reiniciar</div>
+
+<script>
+(function(){
+  'use strict';
+  const cv=document.getElementById('c'), x=cv.getContext('2d');
+  let W,H,S;
+  function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);S=Math.min(W,H)/900;}
+  addEventListener('resize',resize);resize();
+
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PHRASES=['I love you','Te amo','Je t’aime','Ti amo','Ich liebe dich','Eu te amo','Amo te','Σ’ αγαπώ','Я тебя люблю','愛してる','사랑해요','我爱你','Ik hou van jou','Jag älskar dig','Kocham cię','Szeretlek','Nakupenda','Rakastan sinua','Anh yêu em','Səni sevirəm'];
+  let clock=0,paused=false,last=performance.now(),yaw=0.3,target=0.3,drag=false,lx=0;
+  addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();paused=!paused;}if(e.key==='r'||e.key==='R'){clock=0;target=0.3;}});
+  cv.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;cv.setPointerCapture(e.pointerId);});
+  cv.addEventListener('pointermove',e=>{if(drag){target+=(e.clientX-lx)*0.005;lx=e.clientX;}});
+  cv.addEventListener('pointerup',()=>drag=false);
+
+  // gerador determinístico
+  function rnd(n){const s=Math.sin(n*127.1+13.7)*43758.5453;return s-Math.floor(s);}
+
+  function flor(cx,cy,tipo,tam,cor){
+    const n=tipo==='lily'?5:7;
+    x.font=`600 ${Math.max(9,11*tam*S)}px ui-monospace,Consolas,monospace`;
+    x.textAlign='center';x.textBaseline='middle';
+    for(let p=0;p<n;p++){
+      const a=p/n*Math.PI*2+clock*0.06*(reduced?0:1);
+      // pétala: arco de palavras que sai do centro e se abre
+      for(let j=0;j<11;j++){
+        const v=j/10;
+        const r=tam*S*(14+v*62);
+        const arco=Math.sqrt(Math.max(0,1-(v*2-1)*(v*2-1)));
+        const px=cx+Math.cos(a)*r;
+        const py=cy+Math.sin(a)*r*0.55-arco*tam*S*20;
+        x.fillStyle=cor;
+        x.globalAlpha=(0.5+0.5*arco)*(0.65+0.35*v);
+        x.save();x.translate(px,py);x.rotate(a+Math.PI/2+v*0.2);
+        x.fillText(tipo==='lily'?'lily()':'rose{}',0,0);
+        x.restore();
+      }
+    }
+    x.globalAlpha=1;
+    // miolo
+    x.fillStyle=tipo==='lily'?'rgba(190,216,84,.95)':'rgba(255,190,190,.95)';
+    x.beginPath();x.arc(cx,cy,6*tam*S,0,7);x.fill();
+  }
+
+  function frame(now){
+    const dt=Math.min((now-last)/1000,.05);last=now;
+    if(!paused)clock+=dt*(reduced?.35:1);
+    yaw+=(target-yaw)*0.06;
+    x.fillStyle='#050505';x.fillRect(0,0,W,H);
+    const bloom=Math.min(1,clock/3.5);
+    const cx=W/2, cy=H*0.44+Math.sin(clock*0.6)*6*S*bloom;
+
+    // estrelas de fundo
+    x.font=`${Math.max(6,7*S)}px ui-monospace,monospace`;x.textAlign='center';
+    x.fillStyle='rgba(180,220,255,.5)';
+    for(let i=0;i<70;i++){
+      const a=rnd(i)*Math.PI*2,r=(120+rnd(i+99)*260)*S;
+      x.globalAlpha=0.25+0.5*Math.abs(Math.sin(clock*2+i));
+      x.fillText('✦',cx+Math.cos(a)*r,cy+Math.sin(a)*r*0.7);
+    }
+    x.globalAlpha=1;
+
+    // papel de embrulho (cone) em ASCII
+    x.font=`${Math.max(7,8*S)}px ui-monospace,monospace`;
+    x.fillStyle='rgba(220,150,180,.55)';
+    for(let row=0;row<16;row++){
+      const yy=cy+60*S+row*7*S;
+      const wid=(40+row*5)*S;
+      for(let k=0;k<Math.floor(wid/10);k++){
+        x.fillText('=',cx-wid/2+k*10,yy);
+      }
+    }
+
+    // flores do buquê (3 lírias + 3 rosas)
+    const flores=[[0,-70,'lily',1.6,'rgba(250,150,200,.95)'],[-82,-32,'lily',1.35,'rgba(255,205,230,.95)'],[82,-32,'lily',1.35,'rgba(240,120,180,.95)'],[-44,22,'rose',1.15,'rgba(255,160,160,.95)'],[44,22,'rose',1.15,'rgba(230,120,140,.95)'],[0,54,'rose',1.2,'rgba(255,200,200,.95)']];
+    for(const [dx,dy,tipo,tam,cor] of flores){
+      const a=yaw+dx*0.002;
+      const fx=cx+Math.cos(a)*dx*S+Math.sin(yaw)*dy*S*.3;
+      const fy=cy+dy*S+Math.sin(a)*dx*S*.12;
+      flor(fx,fy,tipo,tam*(0.3+0.7*bloom),cor);
+    }
+
+    // borboleta azul
+    const bx=cx+Math.sin(clock*0.7)*150*S, by=cy-110*S+Math.cos(clock*0.9)*30*S;
+    const flap=Math.abs(Math.sin(clock*8));
+    x.font=`${Math.max(7,9*S)}px ui-monospace,monospace`;
+    x.fillStyle='rgba(120,222,255,.9)';
+    for(let s of [-1,1]){
+      for(let j=0;j<6;j++){
+        x.fillText('morpho',bx+s*(6+j*7*flap)*S,by+(j-3)*3*S);
+      }
+    }
+
+    // HUD
+    x.font=`${Math.max(9,12*S)}px ui-monospace,Consolas,monospace`;
+    x.textAlign='left';x.fillStyle='rgba(190,190,190,.8)';
+    x.fillText('halilcolak.dev',14,H-40);
+    x.fillStyle='rgba(130,130,130,.8)';
+    x.fillText(`rotation ${((yaw*180/Math.PI)%360).toFixed(2)}°   bloom ${(bloom*100).toFixed(0)}%`,14,H-22);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
